@@ -340,6 +340,22 @@ func TestKanbanCountsNoTasksWhenTaigaSendsNull(t *testing.T) {
 	}
 }
 
+func TestUserStoryByRefAsksForTheRefInTheProject(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/api/v1/userstories/by_ref": "userstory.json"})
+
+	got, err := taiga.NewClient(srv.URL, staticToken("t")).UserStoryByRef(t.Context(), 7, 1)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := srv.requests()[0].URL.Query(); q.Get("ref") != "1" || q.Get("project") != "7" {
+		t.Errorf("query %v", q)
+	}
+	if got.ID != 10213 || got.Ref != 1 || got.Sprint != 1947 {
+		t.Errorf("got %+v", got)
+	}
+}
+
 func TestUserStoryLoadsOneUserStoryWithDescription(t *testing.T) {
 	var path string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -825,6 +841,16 @@ func TestCreateTaskWithoutUserStorySendsNoUserStory(t *testing.T) {
 	_, err := taiga.NewClient(srv.URL, staticToken("t")).CreateTask(t.Context(), domain.NewTask{Project: 1, Sprint: 2, Title: "Loose end"})
 
 	if err != nil || srv.body != `{"project":1,"milestone":2,"subject":"Loose end"}` {
+		t.Errorf("body %s, %v", srv.body, err)
+	}
+}
+
+func TestCreateTaskOutsideASprintSendsNoMilestone(t *testing.T) {
+	srv := newPatchServer(t, "/api/v1/tasks", "task.json")
+
+	_, err := taiga.NewClient(srv.URL, staticToken("t")).CreateTask(t.Context(), domain.NewTask{Project: 1, UserStory: 3, Title: "Backlog work"})
+
+	if err != nil || srv.body != `{"project":1,"user_story":3,"subject":"Backlog work"}` {
 		t.Errorf("body %s, %v", srv.body, err)
 	}
 }

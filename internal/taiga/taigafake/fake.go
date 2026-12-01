@@ -365,3 +365,19 @@ func (f *Fake) CreateTask(ctx context.Context, t domain.NewTask) (domain.Task, e
 	f.tasks[t.Project] = append(f.tasks[t.Project], created)
 	return created, nil
 }
+
+// UserStoryByRef implements the Taiga interface. Like Taiga, it finds the ref
+// only in the given project.
+func (f *Fake) UserStoryByRef(ctx context.Context, projectID int64, ref int) (domain.UserStory, error) {
+	if err := f.enter(ctx, "UserStoryByRef"); err != nil {
+		return domain.UserStory{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, s := range f.stories[projectID] {
+		if s.Ref == ref {
+			return s, nil
+		}
+	}
+	return domain.UserStory{}, taiga.ErrNotFound
+}

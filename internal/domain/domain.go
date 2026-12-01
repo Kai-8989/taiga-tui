@@ -145,10 +145,11 @@ type SprintContent struct {
 	Tasks       []Task
 }
 
-// NewTask is a Task to create in a Sprint of a project.
+// NewTask is a Task to create in a project.
 type NewTask struct {
 	Project int64
-	Sprint  int64
+	// Sprint is the ID of the Task's Sprint, 0 for none.
+	Sprint int64
 	// UserStory is the ID of the Task's User Story, 0 for none.
 	UserStory int64
 	Title     string

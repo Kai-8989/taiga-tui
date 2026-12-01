@@ -255,6 +255,17 @@ func (c *Client) UserStory(ctx context.Context, id int64) (domain.UserStory, err
 	return d.domain(), nil
 }
 
+// UserStoryByRef returns the User Story of the project with the given ref,
+// the number Taiga shows as "#12".
+func (c *Client) UserStoryByRef(ctx context.Context, projectID int64, ref int) (domain.UserStory, error) {
+	var d userStoryDTO
+	q := url.Values{"project": {strconv.FormatInt(projectID, 10)}, "ref": {strconv.Itoa(ref)}}
+	if err := c.get(ctx, "/userstories/by_ref", q, &d); err != nil {
+		return domain.UserStory{}, err
+	}
+	return d.domain(), nil
+}
+
 // sprintDTO is a Taiga milestone.
 type sprintDTO struct {
 	ID              int64  `json:"id"`
@@ -405,7 +416,7 @@ func (c *Client) PatchUserStory(ctx context.Context, id int64, version int, p do
 // newTaskDTO creates a Task; Taiga gives it the project's default Status.
 type newTaskDTO struct {
 	Project   int64  `json:"project"`
-	Milestone int64  `json:"milestone"`
+	Milestone int64  `json:"milestone,omitempty"`
 	UserStory int64  `json:"user_story,omitempty"`
 	Subject   string `json:"subject"`
 }

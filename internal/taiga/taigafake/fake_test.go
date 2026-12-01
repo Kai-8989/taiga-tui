@@ -273,3 +273,17 @@ func TestCreateTaskGivesTheNextIDAndRefAndTheFirstStatusLikeTaiga(t *testing.T) 
 		t.Errorf("stored %+v", c.Tasks)
 	}
 }
+
+func TestUserStoryByRefFindsTheRefInTheProjectOnly(t *testing.T) {
+	f := newFake()
+	f.SetStories(7, domain.UserStory{ID: 10, Ref: 12})
+	f.AddProject(domain.Project{ProjectSummary: domain.ProjectSummary{ID: 8}}, domain.UserStory{ID: 20, Ref: 13})
+
+	got, err := f.UserStoryByRef(t.Context(), 7, 12)
+	if err != nil || got.ID != 10 {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if _, err := f.UserStoryByRef(t.Context(), 7, 13); !errors.Is(err, taiga.ErrNotFound) {
+		t.Errorf("ref of another project: %v, want ErrNotFound", err)
+	}
+}
