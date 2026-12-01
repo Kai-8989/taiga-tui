@@ -90,6 +90,10 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return runTaskCommand(cfg, sess, state, warnings, stderr, func(ctx context.Context) error {
 			return deleteTask(ctx, api, *cfg.DeleteTask, stdin, stdout)
 		})
+	case cfg.CommentTask != nil:
+		return runTaskCommand(cfg, sess, state, warnings, stderr, func(ctx context.Context) error {
+			return commentTask(ctx, api, *cfg.CommentTask, stdout)
+		})
 	}
 
 	var checkUpdate func(context.Context) (string, error)
@@ -188,6 +192,8 @@ Usage:
   taiga-tui task delete --project SLUG --task REF [--yes] [flags]
                              Delete task #REF of the project after asking,
                              or right away with --yes
+  taiga-tui task comment --project SLUG --task REF [flags] TEXT
+                             Comment on task #REF of the project
 
 Flags:
   --instance URL     Taiga instance URL, required (env %s,

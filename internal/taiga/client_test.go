@@ -158,7 +158,7 @@ func TestProjectLoadsBySlugWithStatusesAndMembers(t *testing.T) {
 			{ID: 368, Username: "member-3", FullName: "Member 3"},
 			{ID: 386, Username: "member-4", FullName: "Member 4"},
 		},
-		Permissions: domain.Permissions{ModifyTask: true, ModifyUserStory: true, AddTask: true, DeleteTask: true},
+		Permissions: domain.Permissions{ModifyTask: true, ModifyUserStory: true, AddTask: true, DeleteTask: true, CommentTask: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
@@ -908,6 +908,22 @@ func newInlineStatusServer(t *testing.T, status int, body string) *httptest.Serv
 	}))
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+func TestCommentTaskPatchesTheCommentWithTheVersion(t *testing.T) {
+	srv := newPatchServer(t, "/api/v1/tasks/9891", "task.json")
+
+	got, err := taiga.NewClient(srv.URL, staticToken("t")).CommentTask(t.Context(), 9891, 3, "Looks good")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if srv.method != http.MethodPatch || srv.body != `{"comment":"Looks good","version":3}` {
+		t.Errorf("%s %s", srv.method, srv.body)
+	}
+	if got.ID != 9891 {
+		t.Errorf("got %+v", got)
+	}
 }
 
 func TestPatchReportsVersionConflict(t *testing.T) {

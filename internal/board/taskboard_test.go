@@ -19,6 +19,7 @@ var scrum = func() domain.Project {
 	}
 	p.Permissions.AddTask = true
 	p.Permissions.DeleteTask = true
+	p.Permissions.CommentTask = true
 	return p
 }()
 

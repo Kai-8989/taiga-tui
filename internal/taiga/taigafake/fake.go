@@ -20,6 +20,7 @@ type Fake struct {
 	stories  map[int64][]domain.UserStory // by project ID
 	sprints  map[int64][]domain.Sprint    // by project ID
 	tasks    map[int64][]domain.Task      // by project ID
+	comments map[int64][]string           // by Task ID
 	fail     map[string][]error
 	holds    map[string]chan struct{}
 	calls    map[string]int
@@ -28,13 +29,14 @@ type Fake struct {
 // New returns a fake instance on which me is logged in.
 func New(me domain.TeamMember) *Fake {
 	return &Fake{
-		me:      me,
-		stories: map[int64][]domain.UserStory{},
-		sprints: map[int64][]domain.Sprint{},
-		tasks:   map[int64][]domain.Task{},
-		fail:    map[string][]error{},
-		holds:   map[string]chan struct{}{},
-		calls:   map[string]int{},
+		me:       me,
+		stories:  map[int64][]domain.UserStory{},
+		sprints:  map[int64][]domain.Sprint{},
+		tasks:    map[int64][]domain.Task{},
+		comments: map[int64][]string{},
+		fail:     map[string][]error{},
+		holds:    map[string]chan struct{}{},
+		calls:    map[string]int{},
 	}
 }
 
@@ -413,4 +415,32 @@ func (f *Fake) DeleteTask(ctx context.Context, id int64) error {
 		}
 	}
 	return taiga.ErrNotFound
+}
+
+// CommentTask implements the Taiga interface. Like Taiga, it accepts any
+// version for a comment and bumps it.
+func (f *Fake) CommentTask(ctx context.Context, id int64, _ int, text string) (domain.Task, error) {
+	if err := f.enter(ctx, "CommentTask"); err != nil {
+		return domain.Task{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, tasks := range f.tasks {
+		for i, t := range tasks {
+			if t.ID == id {
+				t.Version++
+				tasks[i] = t
+				f.comments[id] = append(f.comments[id], text)
+				return t, nil
+			}
+		}
+	}
+	return domain.Task{}, taiga.ErrNotFound
+}
+
+// Comments returns the comments made on the Task with the given ID.
+func (f *Fake) Comments(id int64) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.comments[id])
 }

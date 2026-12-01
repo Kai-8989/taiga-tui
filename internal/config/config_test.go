@@ -513,3 +513,30 @@ func TestResolveTaskDeleteRejectsWrongArguments(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveTaskCommentSubcommand(t *testing.T) {
+	env := envMap{"TAIGA_TUI_CONFIG_DIR": t.TempDir(), "TAIGA_TUI_INSTANCE": "https://taiga.example.org"}
+
+	cfg, _, err := config.Resolve([]string{"task", "comment", "--project", "web-shop", "Looks", "good", "--task", "57"}, env.Get)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (config.CommentTaskArgs{Project: "web-shop", Task: 57, Text: "Looks good"}); cfg.CommentTask == nil || *cfg.CommentTask != want {
+		t.Errorf("got %+v, want %+v", cfg.CommentTask, want)
+	}
+	for name, args := range map[string][]string{
+		"no text":  {"task", "comment", "--project", "p", "--task", "57"},
+		"no task":  {"task", "comment", "--project", "p", "Text"},
+		"with yes": {"task", "comment", "--project", "p", "--task", "57", "--yes", "Text"},
+	} {
+		if _, _, err := config.Resolve(args, env.Get); !isUsageError(err) {
+			t.Errorf("%s: got %v, want a UsageError", name, err)
+		}
+	}
+}
+
+func isUsageError(err error) bool {
+	_, ok := errors.AsType[*config.UsageError](err)
+	return ok
+}

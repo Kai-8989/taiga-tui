@@ -167,6 +167,7 @@ func (c *Client) Project(ctx context.Context, slug string) (domain.Project, erro
 		ModifyUserStory: slices.Contains(d.MyPermissions, "modify_us"),
 		AddTask:         slices.Contains(d.MyPermissions, "add_task"),
 		DeleteTask:      slices.Contains(d.MyPermissions, "delete_task"),
+		CommentTask:     slices.Contains(d.MyPermissions, "comment_task"),
 	}
 	return p, nil
 }
@@ -389,6 +390,7 @@ type patchDTO struct {
 	Status        int64   `json:"status,omitempty"`
 	AssignedTo    int64   `json:"assigned_to,omitempty"`
 	AssignedUsers []int64 `json:"assigned_users,omitempty"`
+	Comment       string  `json:"comment,omitempty"`
 	Version       int     `json:"version"`
 }
 
@@ -398,6 +400,17 @@ func (c *Client) PatchTask(ctx context.Context, id int64, version int, p domain.
 	var d taskDTO
 	body := patchDTO{Status: p.Status, AssignedTo: p.Assignee, Version: version}
 	if err := c.sendJSON(ctx, http.MethodPatch, "/tasks/"+strconv.FormatInt(id, 10), body, &d); err != nil {
+		return domain.Task{}, err
+	}
+	return d.domain(), nil
+}
+
+// CommentTask adds a comment to the Task with the given ID and returns the
+// Task as Taiga saved it. A comment never conflicts, but it bumps the
+// version.
+func (c *Client) CommentTask(ctx context.Context, id int64, version int, text string) (domain.Task, error) {
+	var d taskDTO
+	if err := c.sendJSON(ctx, http.MethodPatch, "/tasks/"+strconv.FormatInt(id, 10), patchDTO{Comment: text, Version: version}, &d); err != nil {
 		return domain.Task{}, err
 	}
 	return d.domain(), nil

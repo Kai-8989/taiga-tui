@@ -21,6 +21,7 @@ type taskAPI interface {
 	CreateTask(ctx context.Context, t domain.NewTask) (domain.Task, error)
 	TaskByRef(ctx context.Context, projectID int64, ref int) (domain.Task, error)
 	DeleteTask(ctx context.Context, id int64) error
+	CommentTask(ctx context.Context, id int64, version int, text string) (domain.Task, error)
 }
 
 // runTaskCommand runs cmd, a task subcommand, with the stored login of the
@@ -88,6 +89,26 @@ func deleteTask(ctx context.Context, api taskAPI, args config.DeleteTaskArgs, st
 		return err
 	}
 	fmt.Fprintf(stdout, "Deleted #%d %s\n", task.Ref, task.Title)
+	return nil
+}
+
+// commentTask comments the text of args on the Task of args.
+func commentTask(ctx context.Context, api taskAPI, args config.CommentTaskArgs, stdout io.Writer) error {
+	p, err := findProject(ctx, api, args.Project)
+	if err != nil {
+		return err
+	}
+	if !p.Permissions.CommentTask {
+		return fmt.Errorf("you don't have permission to comment on tasks in %s", p.Name)
+	}
+	task, err := findTask(ctx, api, p, args.Task)
+	if err != nil {
+		return err
+	}
+	if _, err := api.CommentTask(ctx, task.ID, task.Version, args.Text); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Commented on #%d %s\n", task.Ref, task.Title)
 	return nil
 }
 

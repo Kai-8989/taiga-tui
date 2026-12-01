@@ -122,7 +122,7 @@ func TestExpiredSessionDropsTheNewTaskPrompt(t *testing.T) {
 
 	h.app = h.app.sessionExpired() // e.g. the result of an earlier save
 
-	if h.app.newTask != nil {
+	if h.app.prompt != nil {
 		t.Error("the prompt survives the login dialog and comes back after logging in")
 	}
 }

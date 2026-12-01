@@ -195,3 +195,33 @@ func TestTaskDeleteExplainsWhatIsWrong(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskCommentCommentsOnTheTask(t *testing.T) {
+	f := deleteFake()
+	p := webShop
+	p.Permissions.CommentTask = true
+	f.SetProject(p)
+	var out bytes.Buffer
+
+	err := commentTask(t.Context(), f, config.CommentTaskArgs{Project: "web-shop", Task: 57, Text: "Looks good"}, &out)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Comments(801); len(got) != 1 || got[0] != "Looks good" {
+		t.Errorf("comments %v", got)
+	}
+	if want := "Commented on #57 Write tests\n"; out.String() != want {
+		t.Errorf("stdout %q, want %q", out.String(), want)
+	}
+}
+
+func TestTaskCommentNeedsThePermission(t *testing.T) {
+	f := deleteFake()
+
+	err := commentTask(t.Context(), f, config.CommentTaskArgs{Project: "web-shop", Task: 57, Text: "x"}, &bytes.Buffer{})
+
+	if err == nil || !strings.Contains(err.Error(), "you don't have permission to comment on tasks in Web Shop") || f.Calls("CommentTask") != 0 {
+		t.Errorf("got %v", err)
+	}
+}

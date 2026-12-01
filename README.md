@@ -115,6 +115,12 @@ taiga-tui task delete --project web-shop --task 57
 
 On the Taskboard, `d` deletes the selected task after asking.
 
+Comment on task #57, or press `c` on the Taskboard:
+
+```sh
+taiga-tui task comment --project web-shop --task 57 Looks good to me
+```
+
 ### Update hint
 
 At most once a day the app asks GitHub for the latest release in the background.

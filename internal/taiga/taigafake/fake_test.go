@@ -314,3 +314,20 @@ func TestTaskByRefFindsTheRefInTheProjectOnly(t *testing.T) {
 		t.Errorf("other project: %v, want ErrNotFound", err)
 	}
 }
+
+func TestCommentTaskKeepsTheCommentAndBumpsTheVersionLikeTaiga(t *testing.T) {
+	f := newFake()
+	f.SetTasks(7, domain.Task{ID: 20, Status: 1, Version: 4})
+
+	got, err := f.CommentTask(t.Context(), 20, 2, "Looks good") // an old version is fine for a comment
+
+	if err != nil || got.Version != 5 || got.Status != 1 {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if c := f.Comments(20); len(c) != 1 || c[0] != "Looks good" {
+		t.Errorf("comments %v", c)
+	}
+	if _, err := f.CommentTask(t.Context(), 99, 0, "x"); !errors.Is(err, taiga.ErrNotFound) {
+		t.Errorf("unknown Task: %v, want ErrNotFound", err)
+	}
+}

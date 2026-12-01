@@ -68,6 +68,8 @@ func (a App) runEffect(eff board.Effect, on config.Board) (App, tea.Cmd) {
 		return a, createTaskCmd(a.deps.Taiga, e)
 	case board.DeleteTask:
 		return a, deleteTaskCmd(a.deps.Taiga, e)
+	case board.CommentTask:
+		return a, commentTaskCmd(a.deps.Taiga, e)
 	case board.ReloadUserStory:
 		api := a.deps.Taiga
 		return a, func() tea.Msg {

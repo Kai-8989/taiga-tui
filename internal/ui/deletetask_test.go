@@ -34,7 +34,7 @@ func TestAnyOtherKeyKeepsTheTask(t *testing.T) {
 
 	h.key("n")
 
-	if h.taiga.Calls("DeleteTask") != 0 || strings.Contains(h.plainView(), "Delete #31") || h.app.newTask != nil {
+	if h.taiga.Calls("DeleteTask") != 0 || strings.Contains(h.plainView(), "Delete #31") || h.app.prompt != nil {
 		t.Errorf("deleted, the question stays, or n was taken as a new key:\n%s", h.plainView())
 	}
 }
