@@ -66,6 +66,9 @@ Usage:
   taiga-tui task new --project SLUG --story REF [flags] TITLE
                              Create a task in user story #REF of the project,
                              with the stored login of the instance
+  taiga-tui task delete --project SLUG --task REF [--yes] [flags]
+                             Delete task #REF of the project after asking,
+                             or right away with --yes
 
 Flags:
   --instance URL     Taiga instance URL, required (env TAIGA_TUI_INSTANCE,

@@ -287,3 +287,30 @@ func TestUserStoryByRefFindsTheRefInTheProjectOnly(t *testing.T) {
 		t.Errorf("ref of another project: %v, want ErrNotFound", err)
 	}
 }
+
+func TestDeleteTaskRemovesItLikeTaiga(t *testing.T) {
+	f := newFake()
+	f.SetTasks(7, domain.Task{ID: 20, Ref: 5}, domain.Task{ID: 21, Ref: 6})
+
+	if err := f.DeleteTask(t.Context(), 20); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Task(t.Context(), 20); !errors.Is(err, taiga.ErrNotFound) {
+		t.Errorf("still there: %v", err)
+	}
+	if err := f.DeleteTask(t.Context(), 20); !errors.Is(err, taiga.ErrNotFound) {
+		t.Errorf("second delete: %v, want ErrNotFound", err)
+	}
+}
+
+func TestTaskByRefFindsTheRefInTheProjectOnly(t *testing.T) {
+	f := newFake()
+	f.SetTasks(7, domain.Task{ID: 20, Ref: 5})
+
+	if got, err := f.TaskByRef(t.Context(), 7, 5); err != nil || got.ID != 20 {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if _, err := f.TaskByRef(t.Context(), 8, 5); !errors.Is(err, taiga.ErrNotFound) {
+		t.Errorf("other project: %v, want ErrNotFound", err)
+	}
+}

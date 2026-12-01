@@ -113,3 +113,85 @@ func TestTaskNewMapsAnExpiredSessionToTheLoginHint(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func deleteFake() *taigafake.Fake {
+	f := taskFake()
+	p := webShop
+	p.Permissions.DeleteTask = true
+	f.SetProject(p)
+	f.SetTasks(7, domain.Task{ID: 801, Ref: 57, Title: "Write tests", UserStory: 501, Sprint: 304})
+	return f
+}
+
+func TestTaskDeleteAsksAndDeletesOnYes(t *testing.T) {
+	for _, answer := range []string{"y\n", "yes\n", "Y\n"} {
+		f := deleteFake()
+		var out bytes.Buffer
+
+		err := deleteTask(t.Context(), f, config.DeleteTaskArgs{Project: "web-shop", Task: 57}, strings.NewReader(answer), &out)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Task(t.Context(), 801); !errors.Is(err, taiga.ErrNotFound) {
+			t.Errorf("answer %q: not deleted", answer)
+		}
+		if want := "Delete #57 Write tests? [y/N] Deleted #57 Write tests\n"; out.String() != want {
+			t.Errorf("stdout %q, want %q", out.String(), want)
+		}
+	}
+}
+
+func TestTaskDeleteKeepsTheTaskOnAnyOtherAnswer(t *testing.T) {
+	for _, answer := range []string{"\n", "n\n", "", "nope\n"} {
+		f := deleteFake()
+		var out bytes.Buffer
+
+		err := deleteTask(t.Context(), f, config.DeleteTaskArgs{Project: "web-shop", Task: 57}, strings.NewReader(answer), &out)
+
+		if err != nil || f.Calls("DeleteTask") != 0 {
+			t.Errorf("answer %q: err %v, %d deletes", answer, err, f.Calls("DeleteTask"))
+		}
+		if !strings.HasSuffix(out.String(), "Kept #57.\n") {
+			t.Errorf("answer %q: stdout %q", answer, out.String())
+		}
+	}
+}
+
+func TestTaskDeleteWithYesDoesNotAsk(t *testing.T) {
+	f := deleteFake()
+	var out bytes.Buffer
+
+	err := deleteTask(t.Context(), f, config.DeleteTaskArgs{Project: "web-shop", Task: 57, Yes: true}, strings.NewReader(""), &out)
+
+	if err != nil || out.String() != "Deleted #57 Write tests\n" {
+		t.Errorf("err %v, stdout %q", err, out.String())
+	}
+}
+
+func TestTaskDeleteExplainsWhatIsWrong(t *testing.T) {
+	tests := []struct {
+		name string
+		perm bool
+		args config.DeleteTaskArgs
+		want string
+	}{
+		{name: "unknown task", perm: true, args: config.DeleteTaskArgs{Project: "web-shop", Task: 99, Yes: true}, want: "no task #99 in Web Shop"},
+		{name: "no permission", args: config.DeleteTaskArgs{Project: "web-shop", Task: 57, Yes: true}, want: "you don't have permission to delete tasks in Web Shop"},
+		{name: "unknown project", perm: true, args: config.DeleteTaskArgs{Project: "shop", Task: 57, Yes: true}, want: `no project "shop"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := deleteFake()
+			p := webShop
+			p.Permissions.DeleteTask = tt.perm
+			f.SetProject(p)
+
+			err := deleteTask(t.Context(), f, tt.args, strings.NewReader(""), &bytes.Buffer{})
+
+			if err == nil || !strings.Contains(err.Error(), tt.want) || f.Calls("DeleteTask") != 0 {
+				t.Errorf("got %v with %d deletes, want %q", err, f.Calls("DeleteTask"), tt.want)
+			}
+		})
+	}
+}

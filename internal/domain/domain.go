@@ -42,6 +42,7 @@ type Permissions struct {
 	ModifyTask      bool
 	ModifyUserStory bool
 	AddTask         bool
+	DeleteTask      bool
 }
 
 // Member returns the Team Member with the given ID.

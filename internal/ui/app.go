@@ -42,6 +42,7 @@ type Taiga interface {
 	PatchTask(ctx context.Context, id int64, version int, p domain.TaskPatch) (domain.Task, error)
 	PatchUserStory(ctx context.Context, id int64, version int, p domain.UserStoryPatch) (domain.UserStory, error)
 	CreateTask(ctx context.Context, t domain.NewTask) (domain.Task, error)
+	DeleteTask(ctx context.Context, id int64) error
 }
 
 // StateStore persists state.json.
@@ -258,6 +259,8 @@ type App struct {
 	asked *board.ConfirmAssignToMe
 	// newTask is the prompt for the title of a new Task, nil if closed.
 	newTask *newTaskPrompt
+	// askedDelete is the question of a delete waiting for its answer.
+	askedDelete *board.ConfirmDeleteTask
 	// pickedFor is the row the Status palette was opened for.
 	pickedFor board.StatusOptions
 	// helpOpen expands the footer of the board into the full help.
@@ -506,6 +509,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.savedResult(msg)
 	case taskCreatedMsg:
 		return a.taskCreated(msg)
+	case taskDeletedMsg:
+		return a.taskDeleted(msg)
 	case userStoryReloadedMsg:
 		if msg.err != nil {
 			// The next refresh corrects the User Story.
@@ -575,6 +580,7 @@ func (a App) showLogin() App {
 func (a App) showRelogin() App {
 	a.asked = nil
 	a.newTask = nil
+	a.askedDelete = nil
 	a.paletteOpen = false
 	a.relogin = true
 	a.form = newLoginForm(a.deps.Host, a.state.Login, a.deps.Tick)
@@ -1249,6 +1255,9 @@ func (a App) updateBoard(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.asked != nil {
 		return a.answerAssignToMe(key)
 	}
+	if a.askedDelete != nil {
+		return a.answerDeleteTask(key)
+	}
 	if a.failedBoard != nil {
 		return a.updateFailedBoard(key)
 	}
@@ -1332,6 +1341,8 @@ func (a App) updateTaskboard(key tea.KeyPressMsg) (App, tea.Cmd) {
 		tb = tb.CursorDown()
 	case "n":
 		return a.openNewTask()
+	case "d":
+		return a.askDeleteTask()
 	case "enter":
 		if tb.TaskSelected() {
 			a.detailOpen = !a.detailOpen

@@ -158,7 +158,7 @@ func TestProjectLoadsBySlugWithStatusesAndMembers(t *testing.T) {
 			{ID: 368, Username: "member-3", FullName: "Member 3"},
 			{ID: 386, Username: "member-4", FullName: "Member 4"},
 		},
-		Permissions: domain.Permissions{ModifyTask: true, ModifyUserStory: true, AddTask: true},
+		Permissions: domain.Permissions{ModifyTask: true, ModifyUserStory: true, AddTask: true, DeleteTask: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
@@ -853,6 +853,61 @@ func TestCreateTaskOutsideASprintSendsNoMilestone(t *testing.T) {
 	if err != nil || srv.body != `{"project":1,"user_story":3,"subject":"Backlog work"}` {
 		t.Errorf("body %s, %v", srv.body, err)
 	}
+}
+
+func TestDeleteTaskSendsDeleteAndAcceptsNoContent(t *testing.T) {
+	var method, path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.Path
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(srv.Close)
+
+	err := taiga.NewClient(srv.URL, staticToken("t")).DeleteTask(t.Context(), 9891)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if method != http.MethodDelete || path != "/api/v1/tasks/9891" {
+		t.Errorf("%s %s", method, path)
+	}
+}
+
+func TestDeleteTaskReportsAGoneTask(t *testing.T) {
+	srv := newInlineStatusServer(t, http.StatusNotFound, `{"_error_message": "No Task matches the given query."}`)
+
+	err := taiga.NewClient(srv.URL, staticToken("t")).DeleteTask(t.Context(), 1)
+
+	if !errors.Is(err, taiga.ErrNotFound) {
+		t.Errorf("got %v, want ErrNotFound", err)
+	}
+}
+
+func TestTaskByRefAsksForTheRefInTheProject(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/api/v1/tasks/by_ref": "task.json"})
+
+	got, err := taiga.NewClient(srv.URL, staticToken("t")).TaskByRef(t.Context(), 7, 3)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := srv.requests()[0].URL.Query(); q.Get("ref") != "3" || q.Get("project") != "7" {
+		t.Errorf("query %v", q)
+	}
+	if got.ID != 9891 {
+		t.Errorf("got %+v", got)
+	}
+}
+
+// newInlineStatusServer answers every request with status and body.
+func newInlineStatusServer(t *testing.T, status int, body string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
 }
 
 func TestPatchReportsVersionConflict(t *testing.T) {

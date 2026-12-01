@@ -34,6 +34,7 @@ var taskboardHelp = []keyHelp{
 	{"a", "assign to me"},
 	{"s", "pick a status"},
 	{"n", "new task in the selected user story"},
+	{"d", "delete the selected task"},
 	{"m", "show only my tasks / all"},
 }
 

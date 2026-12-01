@@ -381,3 +381,36 @@ func (f *Fake) UserStoryByRef(ctx context.Context, projectID int64, ref int) (do
 	}
 	return domain.UserStory{}, taiga.ErrNotFound
 }
+
+// TaskByRef implements the Taiga interface. Like Taiga, it finds the ref only
+// in the given project.
+func (f *Fake) TaskByRef(ctx context.Context, projectID int64, ref int) (domain.Task, error) {
+	if err := f.enter(ctx, "TaskByRef"); err != nil {
+		return domain.Task{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, t := range f.tasks[projectID] {
+		if t.Ref == ref {
+			return t, nil
+		}
+	}
+	return domain.Task{}, taiga.ErrNotFound
+}
+
+// DeleteTask implements the Taiga interface. Like Taiga, it reports a Task
+// that is already gone with taiga.ErrNotFound.
+func (f *Fake) DeleteTask(ctx context.Context, id int64) error {
+	if err := f.enter(ctx, "DeleteTask"); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for p, tasks := range f.tasks {
+		if i := slices.IndexFunc(tasks, func(t domain.Task) bool { return t.ID == id }); i >= 0 {
+			f.tasks[p] = slices.Delete(slices.Clone(tasks), i, i+1)
+			return nil
+		}
+	}
+	return taiga.ErrNotFound
+}

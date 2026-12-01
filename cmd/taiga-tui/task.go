@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/zeckitoz/taiga-tui/internal/config"
 	"github.com/zeckitoz/taiga-tui/internal/domain"
@@ -12,23 +14,25 @@ import (
 	"github.com/zeckitoz/taiga-tui/internal/taiga"
 )
 
-// taskAPI is the part of the Taiga client that task new needs.
+// taskAPI is the part of the Taiga client that the task subcommands need.
 type taskAPI interface {
 	Project(ctx context.Context, slug string) (domain.Project, error)
 	UserStoryByRef(ctx context.Context, projectID int64, ref int) (domain.UserStory, error)
 	CreateTask(ctx context.Context, t domain.NewTask) (domain.Task, error)
+	TaskByRef(ctx context.Context, projectID int64, ref int) (domain.Task, error)
+	DeleteTask(ctx context.Context, id int64) error
 }
 
-// runNewTask creates the Task of args with the stored login of the instance.
-func runNewTask(cfg config.Config, sess *session.Manager, api taskAPI, state config.State, warnings []config.Warning, stdout, stderr io.Writer) int {
+// runTaskCommand runs cmd, a task subcommand, with the stored login of the
+// instance.
+func runTaskCommand(cfg config.Config, sess *session.Manager, state config.State, warnings []config.Warning, stderr io.Writer, cmd func(context.Context) error) int {
 	for _, w := range warnings {
 		fmt.Fprintf(stderr, "Warning: %s\n", w)
 	}
 	host := cfg.Host()
 	err := loginHint(taiga.ErrSessionExpired, host, cfg.InstanceURL)
 	if sess.Resume(state.Username) {
-		err = newTask(context.Background(), api, *cfg.NewTask, stdout)
-		err = loginHint(err, host, cfg.InstanceURL)
+		err = loginHint(cmd(context.Background()), host, cfg.InstanceURL)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "taiga-tui: %v\n", err)
@@ -40,10 +44,7 @@ func runNewTask(cfg config.Config, sess *session.Manager, api taskAPI, state con
 // newTask creates the Task of args in its User Story and the User Story's
 // Sprint, and prints it.
 func newTask(ctx context.Context, api taskAPI, args config.NewTaskArgs, stdout io.Writer) error {
-	p, err := api.Project(ctx, args.Project)
-	if errors.Is(err, taiga.ErrNotFound) {
-		return fmt.Errorf("no project %q, use the slug from the project's URL", args.Project)
-	}
+	p, err := findProject(ctx, api, args.Project)
 	if err != nil {
 		return err
 	}
@@ -63,6 +64,61 @@ func newTask(ctx context.Context, api taskAPI, args config.NewTaskArgs, stdout i
 	}
 	fmt.Fprintf(stdout, "Created #%d %s in #%d %s\n", task.Ref, task.Title, story.Ref, story.Title)
 	return nil
+}
+
+// deleteTask deletes the Task of args after asking on stdin, unless args.Yes
+// is set. Any answer but y or yes keeps the Task.
+func deleteTask(ctx context.Context, api taskAPI, args config.DeleteTaskArgs, stdin io.Reader, stdout io.Writer) error {
+	p, err := findProject(ctx, api, args.Project)
+	if err != nil {
+		return err
+	}
+	if !p.Permissions.DeleteTask {
+		return fmt.Errorf("you don't have permission to delete tasks in %s", p.Name)
+	}
+	task, err := findTask(ctx, api, p, args.Task)
+	if err != nil {
+		return err
+	}
+	if !args.Yes && !confirm(stdin, stdout, fmt.Sprintf("Delete #%d %s?", task.Ref, task.Title)) {
+		fmt.Fprintf(stdout, "Kept #%d.\n", task.Ref)
+		return nil
+	}
+	if err := api.DeleteTask(ctx, task.ID); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Deleted #%d %s\n", task.Ref, task.Title)
+	return nil
+}
+
+// confirm asks question on stdout and reports whether the answer on stdin is
+// y or yes. No answer is no.
+func confirm(stdin io.Reader, stdout io.Writer, question string) bool {
+	fmt.Fprint(stdout, question+" [y/N] ")
+	answer, _ := bufio.NewReader(stdin).ReadString('\n')
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes":
+		return true
+	}
+	return false
+}
+
+// findProject returns the project with the given slug.
+func findProject(ctx context.Context, api taskAPI, slug string) (domain.Project, error) {
+	p, err := api.Project(ctx, slug)
+	if errors.Is(err, taiga.ErrNotFound) {
+		return domain.Project{}, fmt.Errorf("no project %q, use the slug from the project's URL", slug)
+	}
+	return p, err
+}
+
+// findTask returns the Task of p with the given ref.
+func findTask(ctx context.Context, api taskAPI, p domain.Project, ref int) (domain.Task, error) {
+	task, err := api.TaskByRef(ctx, p.ID, ref)
+	if errors.Is(err, taiga.ErrNotFound) {
+		return domain.Task{}, fmt.Errorf("no task #%d in %s", ref, p.Name)
+	}
+	return task, err
 }
 
 // loginHint tells how to log in if err is an expired or missing session.

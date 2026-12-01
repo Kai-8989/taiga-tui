@@ -467,3 +467,49 @@ func TestResolveTaskNewNeedsProjectStoryAndTitle(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveTaskDeleteSubcommand(t *testing.T) {
+	tests := map[string]struct {
+		args []string
+		want config.DeleteTaskArgs
+	}{
+		"asks":       {args: []string{"task", "delete", "--project", "web-shop", "--task", "57"}, want: config.DeleteTaskArgs{Project: "web-shop", Task: 57}},
+		"with --yes": {args: []string{"task", "delete", "--yes", "--project=web-shop", "--task=57"}, want: config.DeleteTaskArgs{Project: "web-shop", Task: 57, Yes: true}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := envMap{"TAIGA_TUI_CONFIG_DIR": t.TempDir(), "TAIGA_TUI_INSTANCE": "https://taiga.example.org"}
+
+			cfg, _, err := config.Resolve(tt.args, env.Get)
+
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if cfg.DeleteTask == nil || *cfg.DeleteTask != tt.want || cfg.NewTask != nil {
+				t.Errorf("got %+v (new %+v), want %+v", cfg.DeleteTask, cfg.NewTask, tt.want)
+			}
+		})
+	}
+}
+
+func TestResolveTaskDeleteRejectsWrongArguments(t *testing.T) {
+	tests := map[string][]string{
+		"no project":        {"task", "delete", "--task", "57"},
+		"no task":           {"task", "delete", "--project", "p"},
+		"extra argument":    {"task", "delete", "--project", "p", "--task", "57", "now"},
+		"story with delete": {"task", "delete", "--project", "p", "--task", "57", "--story", "12"},
+		"task with new":     {"task", "new", "--project", "p", "--story", "12", "--task", "57", "Title"},
+		"yes without task":  {"--yes"},
+	}
+	for name, args := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := envMap{"TAIGA_TUI_CONFIG_DIR": t.TempDir(), "TAIGA_TUI_INSTANCE": "https://taiga.example.org"}
+
+			_, _, err := config.Resolve(args, env.Get)
+
+			if _, ok := errors.AsType[*config.UsageError](err); !ok {
+				t.Fatalf("expected a UsageError, got %v", err)
+			}
+		})
+	}
+}

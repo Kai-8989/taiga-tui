@@ -80,8 +80,16 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	if cfg.Logout {
 		return logout(sess, host, state, warnings, stdout, stderr)
 	}
-	if cfg.NewTask != nil {
-		return runNewTask(cfg, sess, taiga.NewClient(cfg.InstanceURL, sess, opts...), state, warnings, stdout, stderr)
+	api := taiga.NewClient(cfg.InstanceURL, sess, opts...)
+	switch {
+	case cfg.NewTask != nil:
+		return runTaskCommand(cfg, sess, state, warnings, stderr, func(ctx context.Context) error {
+			return newTask(ctx, api, *cfg.NewTask, stdout)
+		})
+	case cfg.DeleteTask != nil:
+		return runTaskCommand(cfg, sess, state, warnings, stderr, func(ctx context.Context) error {
+			return deleteTask(ctx, api, *cfg.DeleteTask, stdin, stdout)
+		})
 	}
 
 	var checkUpdate func(context.Context) (string, error)
@@ -93,7 +101,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return runTUI(ui.Deps{
 			Host:         host,
 			Session:      sess,
-			Taiga:        taiga.NewClient(cfg.InstanceURL, sess, opts...),
+			Taiga:        api,
 			State:        stateFile,
 			InitialState: state,
 			Warnings:     warnings,
@@ -146,6 +154,9 @@ func openDebugLog(dir string) (*os.File, string, error) {
 
 const debugLogName = "debug.log"
 
+// stdin answers the questions of the task subcommands. Tests replace it.
+var stdin io.Reader = os.Stdin
+
 // runTUI runs the terminal UI until the Team Member quits. Tests replace it.
 var runTUI = func(d ui.Deps) error {
 	return crash.Run(ui.New(d))
@@ -174,6 +185,9 @@ Usage:
   taiga-tui task new --project SLUG --story REF [flags] TITLE
                              Create a task in user story #REF of the project,
                              with the stored login of the instance
+  taiga-tui task delete --project SLUG --task REF [--yes] [flags]
+                             Delete task #REF of the project after asking,
+                             or right away with --yes
 
 Flags:
   --instance URL     Taiga instance URL, required (env %s,

@@ -166,6 +166,7 @@ func (c *Client) Project(ctx context.Context, slug string) (domain.Project, erro
 		ModifyTask:      slices.Contains(d.MyPermissions, "modify_task"),
 		ModifyUserStory: slices.Contains(d.MyPermissions, "modify_us"),
 		AddTask:         slices.Contains(d.MyPermissions, "add_task"),
+		DeleteTask:      slices.Contains(d.MyPermissions, "delete_task"),
 	}
 	return p, nil
 }
@@ -431,6 +432,26 @@ func (c *Client) CreateTask(ctx context.Context, t domain.NewTask) (domain.Task,
 	return d.domain(), nil
 }
 
+// TaskByRef returns the Task of the project with the given ref, the number
+// Taiga shows as "#57".
+func (c *Client) TaskByRef(ctx context.Context, projectID int64, ref int) (domain.Task, error) {
+	var d taskDTO
+	q := url.Values{"project": {strconv.FormatInt(projectID, 10)}, "ref": {strconv.Itoa(ref)}}
+	if err := c.get(ctx, "/tasks/by_ref", q, &d); err != nil {
+		return domain.Task{}, err
+	}
+	return d.domain(), nil
+}
+
+// DeleteTask deletes the Task with the given ID.
+func (c *Client) DeleteTask(ctx context.Context, id int64) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.baseURL+"/api/v1/tasks/"+strconv.FormatInt(id, 10), http.NoBody)
+	if err != nil {
+		return err
+	}
+	return c.do(req, nil)
+}
+
 // get sends an authenticated GET to the API path and decodes the JSON
 // response into dst. Pagination is always disabled; it only affects lists.
 func (c *Client) get(ctx context.Context, path string, query url.Values, dst any) error {
@@ -461,7 +482,8 @@ func (c *Client) sendJSON(ctx context.Context, method, path string, body, dst an
 	return c.do(req, dst)
 }
 
-// do sends req with the access token and decodes the JSON response into dst.
+// do sends req with the access token and decodes the JSON response into dst,
+// unless dst is nil.
 // If the server rejects the token, it asks the token source to refresh it once
 // and repeats the request once with the new token.
 func (c *Client) do(req *http.Request, dst any) error {
@@ -485,6 +507,9 @@ func (c *Client) do(req *http.Request, dst any) error {
 	}
 	if err := statusError(code, data); err != nil {
 		return err
+	}
+	if dst == nil {
+		return nil
 	}
 	if err := json.Unmarshal(data, dst); err != nil {
 		return fmt.Errorf("%w: %w", ErrUnexpected, err)

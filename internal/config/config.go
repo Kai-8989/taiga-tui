@@ -46,8 +46,18 @@ type Config struct {
 	Logout bool
 	// Debug is set by --debug and turns on the debug log.
 	Debug bool
-	// NewTask is set by the task new subcommand.
-	NewTask *NewTaskArgs
+	// NewTask is set by the task new subcommand, DeleteTask by task delete.
+	NewTask    *NewTaskArgs
+	DeleteTask *DeleteTaskArgs
+}
+
+// DeleteTaskArgs are the arguments of the task delete subcommand.
+type DeleteTaskArgs struct {
+	// Project is the slug of the project, Task the ref of the Task.
+	Project string
+	Task    int
+	// Yes deletes without asking.
+	Yes bool
 }
 
 // NewTaskArgs are the arguments of the task new subcommand.
@@ -93,6 +103,7 @@ func Resolve(args []string, getenv func(string) string) (Config, []Warning, erro
 		Logout:       fl.logout,
 		Debug:        fl.debug,
 		NewTask:      fl.newTask,
+		DeleteTask:   fl.deleteTask,
 	}
 	if cfg.ShowHelp || cfg.ShowVersion {
 		return cfg, nil, nil
@@ -148,13 +159,21 @@ func (e *UsageError) Error() string { return e.err.Error() }
 func (e *UsageError) Unwrap() error { return e.err }
 
 type flags struct {
-	instance  string
-	configDir string
-	help      bool
-	version   bool
-	logout    bool
-	debug     bool
-	newTask   *NewTaskArgs
+	instance   string
+	configDir  string
+	help       bool
+	version    bool
+	logout     bool
+	debug      bool
+	newTask    *NewTaskArgs
+	deleteTask *DeleteTaskArgs
+}
+
+// taskFlags are the flags of the task subcommands.
+type taskFlags struct {
+	project     string
+	story, task int
+	yes         bool
 }
 
 func parseFlags(args []string) (flags, error) {
@@ -167,9 +186,11 @@ func parseFlags(args []string) (flags, error) {
 	fs.BoolVar(&fl.help, "h", false, "")
 	fs.BoolVar(&fl.version, "version", false, "")
 	fs.BoolVar(&fl.debug, "debug", false, "")
-	var task NewTaskArgs
-	fs.StringVar(&task.Project, "project", "", "")
-	fs.IntVar(&task.Story, "story", 0, "")
+	var tf taskFlags
+	fs.StringVar(&tf.project, "project", "", "")
+	fs.IntVar(&tf.story, "story", 0, "")
+	fs.IntVar(&tf.task, "task", 0, "")
+	fs.BoolVar(&tf.yes, "yes", false, "")
 	if err := fs.Parse(args); err != nil {
 		return flags{}, &UsageError{err: err}
 	}
@@ -181,27 +202,65 @@ func parseFlags(args []string) (flags, error) {
 			return flags{}, &UsageError{err: err}
 		}
 	case fs.NArg() > 0 && fs.Arg(0) == "task":
-		if fs.NArg() < 2 || fs.Arg(1) != "new" {
-			return flags{}, &UsageError{err: errors.New(`unknown task command, want "task new"`)}
-		}
-		title, err := parseInterspersed(fs, fs.Args()[2:])
-		if err != nil {
+		if err := parseTask(fs, &tf, &fl); err != nil {
 			return flags{}, &UsageError{err: err}
 		}
-		task.Title = strings.TrimSpace(strings.Join(title, " "))
-		if err := task.validate(); err != nil {
-			return flags{}, &UsageError{err: err}
-		}
-		fl.newTask = &task
 		return fl, nil
 	}
 	if fs.NArg() > 0 {
 		return flags{}, &UsageError{err: fmt.Errorf("unexpected argument %q", fs.Arg(0))}
 	}
-	if task != (NewTaskArgs{}) {
-		return flags{}, &UsageError{err: errors.New("--project and --story only go with task new")}
+	if tf != (taskFlags{}) {
+		return flags{}, &UsageError{err: errors.New("--project, --story, --task and --yes only go with a task command")}
 	}
 	return fl, nil
+}
+
+// parseTask parses the task subcommand in the remaining arguments of fs into
+// fl, with the task flags in tf.
+func parseTask(fs *flag.FlagSet, tf *taskFlags, fl *flags) error {
+	if fs.NArg() < 2 {
+		return errors.New(`missing task command, want "task new" or "task delete"`)
+	}
+	cmd := fs.Arg(1)
+	words, err := parseInterspersed(fs, fs.Args()[2:])
+	if err != nil {
+		return err
+	}
+	switch cmd {
+	case "new":
+		if tf.task != 0 || tf.yes {
+			return errors.New("task new takes --project, --story and a title")
+		}
+		args := NewTaskArgs{Project: tf.project, Story: tf.story, Title: strings.TrimSpace(strings.Join(words, " "))}
+		if err := args.validate(); err != nil {
+			return err
+		}
+		fl.newTask = &args
+	case "delete":
+		if tf.story != 0 || len(words) > 0 {
+			return errors.New("task delete takes --project, --task and --yes")
+		}
+		args := DeleteTaskArgs{Project: tf.project, Task: tf.task, Yes: tf.yes}
+		if err := validateTaskRef(args.Project, args.Task, "delete"); err != nil {
+			return err
+		}
+		fl.deleteTask = &args
+	default:
+		return fmt.Errorf(`unknown task command %q, want "task new" or "task delete"`, cmd)
+	}
+	return nil
+}
+
+// validateTaskRef reports a missing project or Task ref of task cmd.
+func validateTaskRef(project string, task int, cmd string) error {
+	switch {
+	case project == "":
+		return fmt.Errorf("task %s needs --project with the project's slug", cmd)
+	case task <= 0:
+		return fmt.Errorf("task %s needs --task with the number of the task, e.g. --task 57", cmd)
+	}
+	return nil
 }
 
 // parseInterspersed parses args with fs, allowing flags between the other

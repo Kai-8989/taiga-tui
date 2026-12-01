@@ -107,6 +107,14 @@ taiga-tui task new --project web-shop --story 12 Write the tests
 `--project` is the slug from the project's URL and `--story` the number of the user story (#12).
 The task goes into the user story's sprint, if it has one.
 
+Delete task #57 after confirming, or add `--yes` to skip the question:
+
+```sh
+taiga-tui task delete --project web-shop --task 57
+```
+
+On the Taskboard, `d` deletes the selected task after asking.
+
 ### Update hint
 
 At most once a day the app asks GitHub for the latest release in the background.
