@@ -162,6 +162,10 @@ type TaskPatch struct {
 	// Status is the new Status, Assignee the new Assignee.
 	Status   int64
 	Assignee int64
+	// Title is the new title. Description is the new description, nil to
+	// keep it; it may point to "" to clear it.
+	Title       string
+	Description *string
 }
 
 // UserStoryPatch is a change to a User Story. A zero or nil field stays as

@@ -76,6 +76,9 @@ type Deps struct {
 	// update check off. It runs in the background and its errors are
 	// ignored.
 	CheckUpdate func(ctx context.Context) (string, error)
+	// EditText opens the editor for a description. Nil means $VISUAL,
+	// $EDITOR or vi; tests replace it.
+	EditText EditTextFunc
 }
 
 type screen int
@@ -253,8 +256,8 @@ type App struct {
 	// paletteOpen shows the command palette over the board.
 	paletteOpen bool
 	palette     palette
-	// paletteStatus tells that the palette lists the Statuses of the
-	// selected row instead of the places to go to.
+	// paletteStatus tells that the palette lists choices for the selected
+	// row, its Statuses or Assignees, instead of the places to go to.
 	paletteStatus bool
 	// asked is the question of an Assign to me waiting for its answer.
 	asked *board.ConfirmAssignToMe
@@ -262,6 +265,8 @@ type App struct {
 	prompt *textPrompt
 	// askedDelete is the question of a delete waiting for its answer.
 	askedDelete *board.ConfirmDeleteTask
+	// assignFor is the Task the assignee palette was opened for.
+	assignFor *board.EditTarget
 	// pickedFor is the row the Status palette was opened for.
 	pickedFor board.StatusOptions
 	// helpOpen expands the footer of the board into the full help.
@@ -282,6 +287,9 @@ func New(d Deps) App {
 	}
 	if d.Now == nil {
 		d.Now = time.Now
+	}
+	if d.EditText == nil {
+		d.EditText = editInEditor
 	}
 	a := App{
 		deps:       d,
@@ -514,6 +522,12 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.taskDeleted(msg)
 	case taskCommentedMsg:
 		return a.taskCommented(msg)
+	case taskEditedMsg:
+		return a.taskEdited(msg)
+	case descriptionForEditMsg:
+		return a.descriptionForEdit(msg)
+	case descriptionEditedMsg:
+		return a.descriptionEdited(msg)
 	case userStoryReloadedMsg:
 		if msg.err != nil {
 			// The next refresh corrects the User Story.
@@ -584,6 +598,7 @@ func (a App) showRelogin() App {
 	a.asked = nil
 	a.prompt = nil
 	a.askedDelete = nil
+	a.assignFor = nil
 	a.paletteOpen = false
 	a.relogin = true
 	a.form = newLoginForm(a.deps.Host, a.state.Login, a.deps.Tick)
@@ -1348,6 +1363,12 @@ func (a App) updateTaskboard(key tea.KeyPressMsg) (App, tea.Cmd) {
 		return a.askDeleteTask()
 	case "c":
 		return a.openComment()
+	case "e":
+		return a.openRename()
+	case "D":
+		return a.openDescriptionEditor()
+	case "A":
+		return a.openAssigneePalette()
 	case "enter":
 		if tb.TaskSelected() {
 			a.detailOpen = !a.detailOpen
@@ -1450,11 +1471,12 @@ func (a App) updatePalette(msg tea.Msg) (tea.Model, tea.Cmd) {
 	action, cmd := a.palette.update(msg, a.paletteListHeight())
 	switch action {
 	case paletteClose:
-		a.paletteOpen = false
+		a.paletteOpen, a.assignFor = false, nil
 	case paletteChoose:
 		a.paletteOpen = false
 		e, _ := a.palette.chosen()
 		if e.current {
+			a.assignFor = nil
 			return a, nil
 		}
 		switch e.kind {
@@ -1464,6 +1486,10 @@ func (a App) updatePalette(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return a, nil
 			}
 			return a.pickStatus(e.id)
+		case entryAssignee:
+			target := *a.assignFor
+			a.assignFor = nil
+			return a.editTask(target, domain.TaskPatch{Assignee: e.id})
 		case entryBoard:
 			return a.openBoard(e.board)
 		case entrySprint:

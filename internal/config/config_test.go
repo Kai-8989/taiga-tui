@@ -540,3 +540,32 @@ func isUsageError(err error) bool {
 	_, ok := errors.AsType[*config.UsageError](err)
 	return ok
 }
+
+func TestResolveTaskEditSubcommand(t *testing.T) {
+	env := envMap{"TAIGA_TUI_CONFIG_DIR": t.TempDir(), "TAIGA_TUI_INSTANCE": "https://taiga.example.org"}
+
+	cfg, _, err := config.Resolve([]string{"task", "edit", "--project", "p", "--task", "57", "--title", "New", "--description", "", "--assignee", "bea"}, env.Get)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := cfg.EditTask
+	if got == nil || got.Project != "p" || got.Task != 57 || got.Title != "New" || got.Description == nil || *got.Description != "" || got.Assignee != "bea" {
+		t.Fatalf("got %+v", got)
+	}
+	only, _, _ := config.Resolve([]string{"task", "edit", "--project", "p", "--task", "57", "--title", "New"}, env.Get)
+	if only.EditTask == nil || only.EditTask.Description != nil {
+		t.Errorf("description set without --description: %+v", only.EditTask)
+	}
+	for name, args := range map[string][]string{
+		"nothing to change": {"task", "edit", "--project", "p", "--task", "57"},
+		"stray text":        {"task", "edit", "--project", "p", "--task", "57", "--title", "x", "more"},
+		"title with delete": {"task", "delete", "--project", "p", "--task", "57", "--title", "x"},
+		"assignee alone":    {"--assignee", "bea"},
+		"blank title":       {"task", "edit", "--project", "p", "--task", "57", "--title", "   "},
+	} {
+		if _, _, err := config.Resolve(args, env.Get); !isUsageError(err) {
+			t.Errorf("%s: got %v, want a UsageError", name, err)
+		}
+	}
+}

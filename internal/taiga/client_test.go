@@ -926,6 +926,17 @@ func TestCommentTaskPatchesTheCommentWithTheVersion(t *testing.T) {
 	}
 }
 
+func TestPatchTaskSendsTitleAndDescription(t *testing.T) {
+	srv := newPatchServer(t, "/api/v1/tasks/9891", "task.json")
+	empty := ""
+
+	_, err := taiga.NewClient(srv.URL, staticToken("t")).PatchTask(t.Context(), 9891, 3, domain.TaskPatch{Title: "Renamed", Description: &empty})
+
+	if err != nil || srv.body != `{"subject":"Renamed","description":"","version":3}` {
+		t.Errorf("body %s, %v", srv.body, err)
+	}
+}
+
 func TestPatchReportsVersionConflict(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)

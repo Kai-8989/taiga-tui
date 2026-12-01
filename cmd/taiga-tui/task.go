@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/zeckitoz/taiga-tui/internal/config"
@@ -22,6 +23,7 @@ type taskAPI interface {
 	TaskByRef(ctx context.Context, projectID int64, ref int) (domain.Task, error)
 	DeleteTask(ctx context.Context, id int64) error
 	CommentTask(ctx context.Context, id int64, version int, text string) (domain.Task, error)
+	PatchTask(ctx context.Context, id int64, version int, p domain.TaskPatch) (domain.Task, error)
 }
 
 // runTaskCommand runs cmd, a task subcommand, with the stored login of the
@@ -109,6 +111,37 @@ func commentTask(ctx context.Context, api taskAPI, args config.CommentTaskArgs, 
 		return err
 	}
 	fmt.Fprintf(stdout, "Commented on #%d %s\n", task.Ref, task.Title)
+	return nil
+}
+
+// editTask changes the title, description or Assignee of the Task of args.
+func editTask(ctx context.Context, api taskAPI, args config.EditTaskArgs, stdout io.Writer) error {
+	p, err := findProject(ctx, api, args.Project)
+	if err != nil {
+		return err
+	}
+	if !p.Permissions.ModifyTask {
+		return fmt.Errorf("you don't have permission to change tasks in %s", p.Name)
+	}
+	patch := domain.TaskPatch{Title: args.Title, Description: args.Description}
+	if args.Assignee != "" {
+		i := slices.IndexFunc(p.Members, func(m domain.TeamMember) bool {
+			return strings.EqualFold(m.Username, args.Assignee) || strings.EqualFold(m.FullName, args.Assignee)
+		})
+		if i < 0 {
+			return fmt.Errorf("no member %q in %s, use a username or full name", args.Assignee, p.Name)
+		}
+		patch.Assignee = p.Members[i].ID
+	}
+	task, err := findTask(ctx, api, p, args.Task)
+	if err != nil {
+		return err
+	}
+	saved, err := api.PatchTask(ctx, task.ID, task.Version, patch)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Updated #%d %s\n", saved.Ref, saved.Title)
 	return nil
 }
 

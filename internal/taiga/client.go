@@ -390,6 +390,8 @@ type patchDTO struct {
 	Status        int64   `json:"status,omitempty"`
 	AssignedTo    int64   `json:"assigned_to,omitempty"`
 	AssignedUsers []int64 `json:"assigned_users,omitempty"`
+	Subject       string  `json:"subject,omitempty"`
+	Description   *string `json:"description,omitempty"`
 	Comment       string  `json:"comment,omitempty"`
 	Version       int     `json:"version"`
 }
@@ -398,7 +400,7 @@ type patchDTO struct {
 // saw in version, and returns it as Taiga saved it.
 func (c *Client) PatchTask(ctx context.Context, id int64, version int, p domain.TaskPatch) (domain.Task, error) {
 	var d taskDTO
-	body := patchDTO{Status: p.Status, AssignedTo: p.Assignee, Version: version}
+	body := patchDTO{Status: p.Status, AssignedTo: p.Assignee, Subject: p.Title, Description: p.Description, Version: version}
 	if err := c.sendJSON(ctx, http.MethodPatch, "/tasks/"+strconv.FormatInt(id, 10), body, &d); err != nil {
 		return domain.Task{}, err
 	}

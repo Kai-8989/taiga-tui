@@ -66,6 +66,10 @@ Usage:
   taiga-tui task new --project SLUG --story REF [flags] TITLE
                              Create a task in user story #REF of the project,
                              with the stored login of the instance
+  taiga-tui task edit --project SLUG --task REF [--title T]
+                [--description D] [--assignee USER] [flags]
+                             Change task #REF of the project; an empty
+                             --description clears it
   taiga-tui task delete --project SLUG --task REF [--yes] [flags]
                              Delete task #REF of the project after asking,
                              or right away with --yes

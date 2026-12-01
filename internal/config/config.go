@@ -46,11 +46,25 @@ type Config struct {
 	Logout bool
 	// Debug is set by --debug and turns on the debug log.
 	Debug bool
-	// NewTask, DeleteTask and CommentTask are set by the task subcommands
-	// new, delete and comment.
+	// NewTask, DeleteTask, CommentTask and EditTask are set by the task
+	// subcommands new, delete, comment and edit.
 	NewTask     *NewTaskArgs
 	DeleteTask  *DeleteTaskArgs
 	CommentTask *CommentTaskArgs
+	EditTask    *EditTaskArgs
+}
+
+// EditTaskArgs are the arguments of the task edit subcommand. An empty field
+// keeps what it would change.
+type EditTaskArgs struct {
+	// Project is the slug of the project, Task the ref of the Task.
+	Project string
+	Task    int
+	Title   string
+	// Description is nil to keep it; it may point to "" to clear it.
+	Description *string
+	// Assignee is the username or full name of a Team Member.
+	Assignee string
 }
 
 // CommentTaskArgs are the arguments of the task comment subcommand.
@@ -115,6 +129,7 @@ func Resolve(args []string, getenv func(string) string) (Config, []Warning, erro
 		NewTask:      fl.newTask,
 		DeleteTask:   fl.deleteTask,
 		CommentTask:  fl.commentTask,
+		EditTask:     fl.editTask,
 	}
 	if cfg.ShowHelp || cfg.ShowVersion {
 		return cfg, nil, nil
@@ -179,13 +194,22 @@ type flags struct {
 	newTask     *NewTaskArgs
 	deleteTask  *DeleteTaskArgs
 	commentTask *CommentTaskArgs
+	editTask    *EditTaskArgs
 }
 
 // taskFlags are the flags of the task subcommands.
 type taskFlags struct {
-	project     string
-	story, task int
-	yes         bool
+	project         string
+	story, task     int
+	yes             bool
+	title, assignee string
+	// description is nil unless --description was given, maybe empty.
+	description *string
+}
+
+// editing reports whether any flag of task edit is set.
+func (tf taskFlags) editing() bool {
+	return tf.title != "" || tf.assignee != "" || tf.description != nil
 }
 
 func parseFlags(args []string) (flags, error) {
@@ -203,6 +227,12 @@ func parseFlags(args []string) (flags, error) {
 	fs.IntVar(&tf.story, "story", 0, "")
 	fs.IntVar(&tf.task, "task", 0, "")
 	fs.BoolVar(&tf.yes, "yes", false, "")
+	fs.StringVar(&tf.title, "title", "", "")
+	fs.StringVar(&tf.assignee, "assignee", "", "")
+	fs.Func("description", "", func(s string) error {
+		tf.description = &s
+		return nil
+	})
 	if err := fs.Parse(args); err != nil {
 		return flags{}, &UsageError{err: err}
 	}
@@ -223,7 +253,7 @@ func parseFlags(args []string) (flags, error) {
 		return flags{}, &UsageError{err: fmt.Errorf("unexpected argument %q", fs.Arg(0))}
 	}
 	if tf != (taskFlags{}) {
-		return flags{}, &UsageError{err: errors.New("--project, --story, --task and --yes only go with a task command")}
+		return flags{}, &UsageError{err: errors.New("--project, --story, --task, --yes, --title, --description and --assignee only go with a task command")}
 	}
 	return fl, nil
 }
@@ -232,7 +262,7 @@ func parseFlags(args []string) (flags, error) {
 // fl, with the task flags in tf.
 func parseTask(fs *flag.FlagSet, tf *taskFlags, fl *flags) error {
 	if fs.NArg() < 2 {
-		return errors.New(`missing task command, want "task new", "task delete" or "task comment"`)
+		return errors.New(`missing task command, want "task new", "task edit", "task delete" or "task comment"`)
 	}
 	cmd := fs.Arg(1)
 	words, err := parseInterspersed(fs, fs.Args()[2:])
@@ -241,7 +271,7 @@ func parseTask(fs *flag.FlagSet, tf *taskFlags, fl *flags) error {
 	}
 	switch cmd {
 	case "new":
-		if tf.task != 0 || tf.yes {
+		if tf.task != 0 || tf.yes || tf.editing() {
 			return errors.New("task new takes --project, --story and a title")
 		}
 		args := NewTaskArgs{Project: tf.project, Story: tf.story, Title: strings.TrimSpace(strings.Join(words, " "))}
@@ -250,7 +280,7 @@ func parseTask(fs *flag.FlagSet, tf *taskFlags, fl *flags) error {
 		}
 		fl.newTask = &args
 	case "delete":
-		if tf.story != 0 || len(words) > 0 {
+		if tf.story != 0 || len(words) > 0 || tf.editing() {
 			return errors.New("task delete takes --project, --task and --yes")
 		}
 		args := DeleteTaskArgs{Project: tf.project, Task: tf.task, Yes: tf.yes}
@@ -259,7 +289,7 @@ func parseTask(fs *flag.FlagSet, tf *taskFlags, fl *flags) error {
 		}
 		fl.deleteTask = &args
 	case "comment":
-		if tf.story != 0 || tf.yes {
+		if tf.story != 0 || tf.yes || tf.editing() {
 			return errors.New("task comment takes --project, --task and the text")
 		}
 		args := CommentTaskArgs{Project: tf.project, Task: tf.task, Text: strings.TrimSpace(strings.Join(words, " "))}
@@ -270,8 +300,23 @@ func parseTask(fs *flag.FlagSet, tf *taskFlags, fl *flags) error {
 			return errors.New("task comment needs the text of the comment")
 		}
 		fl.commentTask = &args
+	case "edit":
+		if tf.story != 0 || tf.yes || len(words) > 0 {
+			return errors.New("task edit takes --project, --task, --title, --description and --assignee")
+		}
+		args := EditTaskArgs{Project: tf.project, Task: tf.task, Title: strings.TrimSpace(tf.title), Description: tf.description, Assignee: tf.assignee}
+		if err := validateTaskRef(args.Project, args.Task, "edit"); err != nil {
+			return err
+		}
+		if !tf.editing() {
+			return errors.New("task edit needs --title, --description or --assignee")
+		}
+		if tf.title != "" && args.Title == "" {
+			return errors.New("task edit needs a --title that is not blank")
+		}
+		fl.editTask = &args
 	default:
-		return fmt.Errorf(`unknown task command %q, want "task new", "task delete" or "task comment"`, cmd)
+		return fmt.Errorf(`unknown task command %q, want "task new", "task edit", "task delete" or "task comment"`, cmd)
 	}
 	return nil
 }

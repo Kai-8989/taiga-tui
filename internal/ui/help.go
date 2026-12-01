@@ -36,6 +36,9 @@ var taskboardHelp = []keyHelp{
 	{"n", "new task in the selected user story"},
 	{"d", "delete the selected task"},
 	{"c", "comment on the selected task"},
+	{"e", "rename the selected task"},
+	{"D", "edit the description in $EDITOR"},
+	{"A", "assign the selected task to anyone"},
 	{"m", "show only my tasks / all"},
 }
 

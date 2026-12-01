@@ -90,6 +90,10 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return runTaskCommand(cfg, sess, state, warnings, stderr, func(ctx context.Context) error {
 			return deleteTask(ctx, api, *cfg.DeleteTask, stdin, stdout)
 		})
+	case cfg.EditTask != nil:
+		return runTaskCommand(cfg, sess, state, warnings, stderr, func(ctx context.Context) error {
+			return editTask(ctx, api, *cfg.EditTask, stdout)
+		})
 	case cfg.CommentTask != nil:
 		return runTaskCommand(cfg, sess, state, warnings, stderr, func(ctx context.Context) error {
 			return commentTask(ctx, api, *cfg.CommentTask, stdout)
@@ -189,6 +193,10 @@ Usage:
   taiga-tui task new --project SLUG --story REF [flags] TITLE
                              Create a task in user story #REF of the project,
                              with the stored login of the instance
+  taiga-tui task edit --project SLUG --task REF [--title T]
+                [--description D] [--assignee USER] [flags]
+                             Change task #REF of the project; an empty
+                             --description clears it
   taiga-tui task delete --project SLUG --task REF [--yes] [flags]
                              Delete task #REF of the project after asking,
                              or right away with --yes

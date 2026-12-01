@@ -115,6 +115,14 @@ taiga-tui task delete --project web-shop --task 57
 
 On the Taskboard, `d` deletes the selected task after asking.
 
+Change the title, description or assignee of task #57:
+
+```sh
+taiga-tui task edit --project web-shop --task 57 --title "Luhn check" --assignee bkoch
+```
+
+On the Taskboard, `e` renames the selected task, `D` edits its description in `$EDITOR` and `A` assigns it to anyone.
+
 Comment on task #57, or press `c` on the Taskboard:
 
 ```sh

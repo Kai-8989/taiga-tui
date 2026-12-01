@@ -329,6 +329,12 @@ func (f *Fake) PatchTask(ctx context.Context, id int64, version int, p domain.Ta
 			if p.Assignee != 0 {
 				t.Assignee = p.Assignee
 			}
+			if p.Title != "" {
+				t.Title = p.Title
+			}
+			if p.Description != nil {
+				t.Description = *p.Description
+			}
 			t.Version++
 			tasks[i] = t
 			return t, nil

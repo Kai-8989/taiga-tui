@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/zeckitoz/taiga-tui/internal/board"
+	"github.com/zeckitoz/taiga-tui/internal/domain"
 )
 
 // textPrompt asks for one line of text in a box over the Taskboard, for the
@@ -17,8 +18,8 @@ type textPrompt struct {
 	purpose promptPurpose
 }
 
-// promptPurpose is what the text of a prompt is for: newTaskPurpose or
-// commentPurpose.
+// promptPurpose is what the text of a prompt is for: newTaskPurpose,
+// commentPurpose or renamePurpose.
 type promptPurpose interface{ isPromptPurpose() }
 
 // newTaskPurpose takes the title of a new Task in target.
@@ -27,7 +28,11 @@ type newTaskPurpose struct{ target board.NewTaskTarget }
 // commentPurpose takes a comment on the Task of target.
 type commentPurpose struct{ target board.CommentTarget }
 
+// renamePurpose takes the new title of the Task of target.
+type renamePurpose struct{ target board.EditTarget }
+
 func (newTaskPurpose) isPromptPurpose() {}
+func (renamePurpose) isPromptPurpose()  {}
 func (commentPurpose) isPromptPurpose() {}
 
 func newTextPrompt(heading, placeholder string, purpose promptPurpose, w int) *textPrompt {
@@ -41,8 +46,11 @@ func newTextPrompt(heading, placeholder string, purpose promptPurpose, w int) *t
 
 // keys is the footer while the prompt is open.
 func (p textPrompt) keys() string {
-	if _, ok := p.purpose.(commentPurpose); ok {
+	switch p.purpose.(type) {
+	case commentPurpose:
 		return "↵ send · esc cancel"
+	case renamePurpose:
+		return "↵ save · esc cancel"
 	}
 	return "↵ create · esc cancel"
 }
@@ -93,6 +101,8 @@ func (a App) submitPrompt() (App, tea.Cmd) {
 		return a.createTask(p.target, text)
 	case commentPurpose:
 		return a.commentTask(p.target, text)
+	case renamePurpose:
+		return a.editTask(p.target, domain.TaskPatch{Title: text})
 	}
 	a.prompt = nil
 	return a, nil

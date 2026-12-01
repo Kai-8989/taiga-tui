@@ -225,3 +225,58 @@ func TestTaskCommentNeedsThePermission(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func editFake() *taigafake.Fake {
+	f := deleteFake()
+	p := webShop
+	p.Permissions.ModifyTask = true
+	p.Members = []domain.TeamMember{{ID: 42, Username: "alice", FullName: "Alice Example"}, {ID: 43, Username: "bkoch", FullName: "Bea Koch"}}
+	f.SetProject(p)
+	return f
+}
+
+func TestTaskEditChangesWhatIsGiven(t *testing.T) {
+	f := editFake()
+	text := "Run the Luhn check."
+	var out bytes.Buffer
+
+	err := editTask(t.Context(), f, config.EditTaskArgs{Project: "web-shop", Task: 57, Title: "Luhn", Description: &text, Assignee: "Bea Koch"}, &out)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := f.Task(t.Context(), 801)
+	if got.Title != "Luhn" || got.Description != text || got.Assignee != 43 {
+		t.Errorf("stored %+v", got)
+	}
+	if want := "Updated #57 Luhn\n"; out.String() != want {
+		t.Errorf("stdout %q, want %q", out.String(), want)
+	}
+}
+
+func TestTaskEditFindsTheAssigneeByUsername(t *testing.T) {
+	f := editFake()
+
+	if err := editTask(t.Context(), f, config.EditTaskArgs{Project: "web-shop", Task: 57, Assignee: "BKOCH"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.Task(t.Context(), 801); got.Assignee != 43 {
+		t.Errorf("stored %+v", got)
+	}
+}
+
+func TestTaskEditExplainsWhatIsWrong(t *testing.T) {
+	f := editFake()
+
+	err := editTask(t.Context(), f, config.EditTaskArgs{Project: "web-shop", Task: 57, Assignee: "carla"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), `no member "carla" in Web Shop`) {
+		t.Errorf("unknown member: %v", err)
+	}
+	p := webShop
+	p.Permissions.ModifyTask = false
+	f.SetProject(p)
+	err = editTask(t.Context(), f, config.EditTaskArgs{Project: "web-shop", Task: 57, Title: "x"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "you don't have permission to change tasks in Web Shop") || f.Calls("PatchTask") != 0 {
+		t.Errorf("no permission: %v", err)
+	}
+}

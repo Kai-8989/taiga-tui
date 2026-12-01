@@ -331,3 +331,15 @@ func TestCommentTaskKeepsTheCommentAndBumpsTheVersionLikeTaiga(t *testing.T) {
 		t.Errorf("unknown Task: %v, want ErrNotFound", err)
 	}
 }
+
+func TestPatchTaskChangesTitleDescriptionAndAssigneeLikeTaiga(t *testing.T) {
+	f := newFake()
+	f.SetTasks(7, domain.Task{ID: 20, Title: "Old", Description: "Old text", Assignee: 42, Version: 1})
+	text := "New text"
+
+	got, err := f.PatchTask(t.Context(), 20, 1, domain.TaskPatch{Title: "New", Description: &text, Assignee: 43})
+
+	if err != nil || got.Title != "New" || got.Description != "New text" || got.Assignee != 43 || got.Version != 2 {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
